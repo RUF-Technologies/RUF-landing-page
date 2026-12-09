@@ -1,0 +1,60 @@
+# Checks da landing page. Os nomes dos jobs são usados como "required status checks"
+# na proteção da main: se renomear um job, atualize a proteção também.
+name: Checks
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  # Só a develop pode entrar na main: qualquer PR para a main vindo de outra branch falha aqui.
+  origem-do-pr:
+    name: PR para main vem da develop
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir branch de origem
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [ "$BASE" = "main" ] && [ "$HEAD" != "develop" ]; then
+            echo "::error::PRs para a main só podem vir da develop (este vem de '$HEAD'). Abra o PR para a develop."
+            exit 1
+          fi
+          echo "ok: ${HEAD:-push} -> ${BASE:-develop}"
+
+  html:
+    name: HTML válido
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes html-validate@9 index.html
+
+  javascript:
+    name: JavaScript sem erro de sintaxe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check script.js
+
+  links:
+    name: Links e arquivos existem
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # --offline: confere só arquivos locais e âncoras (#contato…), sem depender de sites de fora
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          args: --offline --include-fragments --no-progress index.html styles.css
+          fail: true
