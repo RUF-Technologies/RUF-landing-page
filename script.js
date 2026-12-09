@@ -72,6 +72,13 @@ if (contactForm) {
     contactForm.hidden = false;
     contactForm.querySelector('input[name="name"]').focus();
   });
+  // Fora do domínio de produção (staging/preview da develop, localhost) o e-mail chega marcado,
+  // pra não ser confundido com um contato real de cliente.
+  const PROD_HOSTS = ['ruftech.com.br', 'www.ruftech.com.br'];
+  if (!PROD_HOSTS.includes(location.hostname)) {
+    const subject = contactForm.querySelector('input[name="subject"]');
+    subject.value = `[STAGING · ${location.hostname || 'local'}] ${subject.value}`;
+  }
   // o hCaptcha (carregado pelo script da Web3Forms) cria esse campo ao ser resolvido
   const resetCaptcha = () => { if (window.hcaptcha) window.hcaptcha.reset(); };
   contactForm.addEventListener('submit', async (e) => {
@@ -79,7 +86,13 @@ if (contactForm) {
     status.className = 'form-status';
     status.textContent = '';
     const captcha = contactForm.querySelector('[name="h-captcha-response"]');
-    if (!captcha || !captcha.value) {
+    if (!captcha) {
+      // script do captcha não carregou (bloqueador, rede): sem o token não enviamos
+      status.classList.add('err');
+      status.textContent = 'A verificação anti-robô não carregou. Recarregue a página ou use o e-mail ao lado.';
+      return;
+    }
+    if (!captcha.value) {
       status.classList.add('err');
       status.textContent = 'Confirme que você não é um robô antes de enviar.';
       return;
@@ -98,6 +111,7 @@ if (contactForm) {
       contactForm.hidden = true;
       done.hidden = false;
     } catch (err) {
+      console.error('Web3Forms: envio falhou', err);
       status.classList.add('err');
       status.textContent = 'Não foi possível enviar. Tente de novo ou use o e-mail ao lado.';
     } finally {
