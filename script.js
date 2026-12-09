@@ -105,13 +105,20 @@ if (contactForm) {
         headers: { Accept: 'application/json' },
         body: new FormData(contactForm),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message);
+      // Em alguns erros (ex.: captcha recusado) a Web3Forms responde com uma página HTML,
+      // não JSON: lemos como texto pra não perder o motivo real da recusa.
+      const raw = await res.text();
+      let data;
+      try { data = JSON.parse(raw); } catch {
+        const page = new DOMParser().parseFromString(raw, 'text/html');
+        data = { success: false, message: (page.body ? page.body.textContent : raw).replace(/\s+/g, ' ').trim().slice(0, 300) };
+      }
+      if (!res.ok || !data.success) throw new Error(`HTTP ${res.status}: ${data.message}`);
       contactForm.reset();
       contactForm.hidden = true;
       done.hidden = false;
     } catch (err) {
-      console.error('Web3Forms: envio falhou', err);
+      console.error('Web3Forms: envio falhou —', err.message);
       status.classList.add('err');
       status.textContent = 'Não foi possível enviar. Tente de novo ou use o e-mail ao lado.';
     } finally {
